@@ -58,6 +58,7 @@ import {
   IconMusic,
     IconChartFunnel,
     IconQrcode,
+    IconCalendarTime,
   } from "@tabler/icons-react";
 import { useAuth, useRoleHelpers } from "../contexts/AuthContext";
 import { layoutRoleVisibility } from "../utils/rolePermissions";
@@ -176,6 +177,7 @@ function SidebarContent({
     canSeeMemberTools,
     canSeePrayerRequests,
     canSeeUsers,
+    canSeeScheduling,
   } = layoutRoleVisibility(user);
   const isMusicRole = user?.role === "MUSICO" || user?.role === "LOUVOR";
   const isEbdRole = user?.role === "PROFESSOR_EBD";
@@ -354,6 +356,21 @@ function SidebarContent({
                 href: "/sunday-school",
                 roles: ["PASTOR", "ADMIN_TECNICO", "SECRETARIA", "PROFESSOR_EBD"],
               } as NavItem,
+            ],
+          },
+        ]
+      : []),
+    ...(showChurchSections && canSeeScheduling
+      ? [
+          {
+            title: t.section.scheduling,
+            requiresChurch: true,
+            items: [
+              {
+                label: t.nav.scheduling,
+                icon: <IconCalendarTime size={18} />,
+                href: "/escalas",
+              },
             ],
           },
         ]

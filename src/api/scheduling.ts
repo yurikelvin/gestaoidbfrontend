@@ -1,0 +1,294 @@
+// Cliente tipado do módulo de escalas.
+// O tratamento de erro devolve apenas código/mensagem do contrato, nunca
+// corpo completo de resposta, telefone ou qualquer outro dado pessoal.
+import axios from 'axios';
+import apiClient from './client';
+import type {
+  SchedulingAbsenceNotice,
+  SchedulingAbsencePayload,
+  SchedulingActivity,
+  SchedulingActivityPayload,
+  SchedulingAlertsResponse,
+  SchedulingCollaborator,
+  SchedulingCollaboratorPayload,
+  SchedulingCoverage,
+  SchedulingCoverageClosePayload,
+  SchedulingDepartment,
+  SchedulingDepartmentFunction,
+  SchedulingDepartmentPayload,
+  SchedulingErrorPayload,
+  SchedulingExportPreview,
+  SchedulingHealth,
+  SchedulingImportCommitPayload,
+  SchedulingImportPreview,
+  SchedulingImportResult,
+  SchedulingLegacyScale,
+  SchedulingList,
+  SchedulingOverview,
+  SchedulingParticipation,
+  SchedulingScale,
+  SchedulingScalePayload,
+  SchedulingScopeParam,
+  SchedulingSettings,
+  SchedulingTeam,
+} from '../types/scheduling';
+
+export interface SchedulingApiError {
+  code: string;
+  detail: string;
+  status: number | null;
+}
+
+const FALLBACK_CODE = 'scheduling.request_failed';
+const FALLBACK_DETAIL = 'Não foi possível concluir a operação.';
+
+/** Converte qualquer erro em um envelope seguro, sem vazar o payload bruto. */
+export function toSchedulingApiError(error: unknown): SchedulingApiError {
+  if (axios.isAxiosError(error)) {
+    const payload = error.response?.data as
+      | Partial<SchedulingErrorPayload>
+      | undefined;
+    return {
+      code:
+        typeof payload?.code === 'string' ? payload.code : FALLBACK_CODE,
+      detail:
+        typeof payload?.detail === 'string' ? payload.detail : FALLBACK_DETAIL,
+      status: error.response?.status ?? null,
+    };
+  }
+  return { code: FALLBACK_CODE, detail: FALLBACK_DETAIL, status: null };
+}
+
+/** Aceita listas paginadas do DRF ou arrays simples. */
+export function schedulingListItems<T>(data: SchedulingList<T>): T[] {
+  return Array.isArray(data) ? data : data.results;
+}
+
+type QueryParams = Record<string, string | number | boolean | null | undefined>;
+
+function get<T>(url: string, params?: QueryParams): Promise<T> {
+  return apiClient.get<T>(url, { params }).then((response) => response.data);
+}
+
+function post<T>(url: string, payload?: unknown): Promise<T> {
+  return apiClient.post<T>(url, payload).then((response) => response.data);
+}
+
+function put<T>(url: string, payload?: unknown): Promise<T> {
+  return apiClient.put<T>(url, payload).then((response) => response.data);
+}
+
+function patch<T>(url: string, payload?: unknown): Promise<T> {
+  return apiClient.patch<T>(url, payload).then((response) => response.data);
+}
+
+function remove<T>(url: string): Promise<T> {
+  return apiClient.delete<T>(url).then((response) => response.data);
+}
+
+const BASE = '/api/scheduling';
+
+export const schedulingApi = {
+  health: () => get<SchedulingHealth>(`${BASE}/health/`),
+
+  overview: (params: {
+    month: string;
+    scope?: SchedulingScopeParam;
+    department?: number;
+    view?: 'list' | 'calendar';
+  }) => get<SchedulingOverview>(`${BASE}/overview/`, params),
+
+  getActivity: (id: number) =>
+    get<SchedulingActivity>(`${BASE}/activities/${id}/`),
+  createActivity: (payload: SchedulingActivityPayload) =>
+    post<SchedulingActivity>(`${BASE}/activities/`, payload),
+  updateActivity: (id: number, payload: Partial<SchedulingActivityPayload>) =>
+    patch<SchedulingActivity>(`${BASE}/activities/${id}/`, payload),
+  cancelActivity: (id: number) =>
+    post<SchedulingActivity>(`${BASE}/activities/${id}/cancel/`),
+
+  getScale: (activityId: number) =>
+    get<SchedulingScale>(`${BASE}/activities/${activityId}/scale/`),
+  saveScale: (activityId: number, payload: SchedulingScalePayload) =>
+    put<SchedulingScale>(
+      `${BASE}/activities/${activityId}/scale/`,
+      payload,
+    ),
+  publishScale: (activityId: number) =>
+    post<SchedulingScale>(
+      `${BASE}/activities/${activityId}/scale/publish/`,
+    ),
+  copyScale: (activityId: number, sourceActivityId: number) =>
+    post<SchedulingScale>(
+      `${BASE}/activities/${activityId}/scale/copy-from/${sourceActivityId}/`,
+    ),
+
+  listDepartments: (params?: { scope?: SchedulingScopeParam }) =>
+    get<SchedulingList<SchedulingDepartment>>(
+      `${BASE}/departments/`,
+      params,
+    ),
+  getDepartment: (id: number) =>
+    get<SchedulingDepartment>(`${BASE}/departments/${id}/`),
+  updateDepartment: (id: number, payload: SchedulingDepartmentPayload) =>
+    patch<SchedulingDepartment>(`${BASE}/departments/${id}/`, payload),
+
+  listTeams: (departmentId: number) =>
+    get<SchedulingList<SchedulingTeam>>(
+      `${BASE}/departments/${departmentId}/teams/`,
+    ),
+  createTeam: (payload: Partial<SchedulingTeam>) =>
+    post<SchedulingTeam>(`${BASE}/teams/`, payload),
+  updateTeam: (id: number, payload: Partial<SchedulingTeam>) =>
+    patch<SchedulingTeam>(`${BASE}/teams/${id}/`, payload),
+  deleteTeam: (id: number) => remove<void>(`${BASE}/teams/${id}/`),
+
+  listFunctions: (departmentId: number) =>
+    get<SchedulingList<SchedulingDepartmentFunction>>(
+      `${BASE}/departments/${departmentId}/functions/`,
+    ),
+  createFunction: (payload: Partial<SchedulingDepartmentFunction>) =>
+    post<SchedulingDepartmentFunction>(`${BASE}/functions/`, payload),
+  updateFunction: (
+    id: number,
+    payload: Partial<SchedulingDepartmentFunction>,
+  ) => patch<SchedulingDepartmentFunction>(`${BASE}/functions/${id}/`, payload),
+  deleteFunction: (id: number) => remove<void>(`${BASE}/functions/${id}/`),
+
+  listCollaborators: (departmentId: number) =>
+    get<SchedulingList<SchedulingCollaborator>>(
+      `${BASE}/departments/${departmentId}/collaborators/`,
+    ),
+  createCollaborator: (
+    departmentId: number,
+    payload: SchedulingCollaboratorPayload,
+  ) =>
+    post<SchedulingCollaborator>(
+      `${BASE}/departments/${departmentId}/collaborators/`,
+      payload,
+    ),
+  updateCollaborator: (
+    id: number,
+    payload: Partial<SchedulingCollaboratorPayload>,
+  ) =>
+    patch<SchedulingCollaborator>(
+      `${BASE}/collaborators/${id}/`,
+      payload,
+    ),
+  deleteCollaborator: (id: number) =>
+    remove<void>(`${BASE}/collaborators/${id}/`),
+
+  previewImport: (
+    departmentId: number,
+    payload: { ministry_areas?: number[]; include_inactive?: boolean },
+  ) =>
+    post<SchedulingImportPreview>(
+      `${BASE}/departments/${departmentId}/import-members/preview/`,
+      payload,
+    ),
+  commitImport: (
+    departmentId: number,
+    payload: SchedulingImportCommitPayload,
+  ) =>
+    post<SchedulingImportResult>(
+      `${BASE}/departments/${departmentId}/import-members/commit/`,
+      payload,
+    ),
+
+  mySchedule: () =>
+    get<SchedulingParticipation[]>(`${BASE}/my-schedule/`),
+  confirmParticipation: (participationId: number, undo = false) =>
+    post<SchedulingParticipation>(
+      `${BASE}/participations/${participationId}/confirm/`,
+      undo ? { undo: true } : undefined,
+    ),
+  confirmOnBehalf: (participationId: number) =>
+    post<SchedulingParticipation>(
+      `${BASE}/participations/${participationId}/confirm-on-behalf/`,
+    ),
+  noticeAbsence: (
+    participationId: number,
+    payload: SchedulingAbsencePayload,
+  ) =>
+    post<SchedulingAbsenceNotice>(
+      `${BASE}/participations/${participationId}/absence/`,
+      payload,
+    ),
+
+  listAbsenceNotices: (params?: {
+    status?: string;
+    department?: number;
+    month?: string;
+  }) =>
+    get<SchedulingList<SchedulingAbsenceNotice>>(
+      `${BASE}/absence-notices/`,
+      params,
+    ),
+  acknowledgeAbsence: (id: number) =>
+    post<SchedulingAbsenceNotice>(
+      `${BASE}/absence-notices/${id}/acknowledge/`,
+    ),
+  inviteCoverage: (
+    absenceNoticeId: number,
+    payload: { collaborators: number[]; deadline?: string },
+  ) =>
+    post<SchedulingCoverage>(
+      `${BASE}/absence-notices/${absenceNoticeId}/coverage/invite/`,
+      payload,
+    ),
+  remapCoverage: (coverageId: number, payload?: Record<string, unknown>) =>
+    post<SchedulingCoverage>(
+      `${BASE}/coverage/${coverageId}/remap/`,
+      payload,
+    ),
+  closeCoverage: (
+    coverageId: number,
+    payload: SchedulingCoverageClosePayload,
+  ) =>
+    post<SchedulingCoverage>(
+      `${BASE}/coverage/${coverageId}/close/`,
+      payload,
+    ),
+  alerts: () => get<SchedulingAlertsResponse>(`${BASE}/alerts/`),
+
+  exportPreview: (params: {
+    month: string;
+    scope?: SchedulingScopeParam;
+    department?: number;
+  }) => get<SchedulingExportPreview>(`${BASE}/exports/monthly/preview/`, params),
+  exportPdf: (params: {
+    month: string;
+    scope?: SchedulingScopeParam;
+    department?: number;
+  }) =>
+    apiClient
+      .get<Blob>(`${BASE}/exports/monthly/pdf/`, {
+        params,
+        responseType: 'blob',
+      })
+      .then((response) => response.data),
+  exportText: (params: {
+    month: string;
+    scope?: SchedulingScopeParam;
+    department?: number;
+  }) =>
+    get<{ text: string; version: number; updated_at: string }>(
+      `${BASE}/exports/monthly/text/`,
+      params,
+    ),
+  myScheduleExport: () =>
+    get<{ text: string; participations: SchedulingParticipation[] }>(
+      `${BASE}/my-schedule/export/`,
+    ),
+
+  listLegacy: (params?: { month?: string; department?: number }) =>
+    get<SchedulingList<SchedulingLegacyScale>>(`${BASE}/legacy/`, params),
+  getLegacy: (id: number) =>
+    get<SchedulingLegacyScale>(`${BASE}/legacy/${id}/`),
+
+  getSettings: () => get<SchedulingSettings>(`${BASE}/settings/`),
+  updateSettings: (payload: Partial<SchedulingSettings>) =>
+    patch<SchedulingSettings>(`${BASE}/settings/`, payload),
+};
+
+export default schedulingApi;

@@ -1,0 +1,45 @@
+import React from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import { renderWithProviders } from '../../test/renderWithProviders';
+
+vi.mock('next/router', () => ({
+  useRouter: () => ({ pathname: '/escalas', query: {}, push: vi.fn() }),
+}));
+vi.mock('next/link', async () => {
+  const ReactModule = await import('react');
+  return {
+    default: ({
+      href,
+      children,
+      ...props
+    }: {
+      href: string;
+      children: React.ReactNode;
+    }) =>
+      ReactModule.createElement('a', { href, ...props }, children),
+  };
+});
+vi.mock('../../components/AuthGuard', () => ({
+  default: ({ children }: { children: React.ReactNode }) => children,
+}));
+vi.mock('../../components/Layout', () => ({
+  default: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+import EscalasPage from '../../pages/escalas/index';
+
+describe('página Escalas (igreja)', () => {
+  it('mostra o cabeçalho, a navegação do módulo e o estado vazio', () => {
+    renderWithProviders(<EscalasPage />);
+
+    expect(
+      screen.getByRole('heading', { name: /Escalas da igreja/i }),
+    ).toBeTruthy();
+    expect(
+      screen.getAllByRole('navigation', { name: /Navegação de escalas/i })
+        .length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Nada por aqui ainda')).toBeTruthy();
+  });
+});

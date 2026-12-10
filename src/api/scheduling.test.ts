@@ -1,0 +1,160 @@
+import axios from 'axios';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('./client', () => ({
+  default: {
+    get: vi.fn(),
+    post: vi.fn(),
+    put: vi.fn(),
+    patch: vi.fn(),
+    delete: vi.fn(),
+  },
+}));
+
+import apiClient from './client';
+import {
+  schedulingApi,
+  schedulingListItems,
+  toSchedulingApiError,
+} from './scheduling';
+import { schedulingOverviewFixture } from '../test/schedulingFixtures';
+
+describe('cliente de API de escalas', () => {
+  it('traduz erros sem vazar o payload bruto', () => {
+    const axiosError = new axios.AxiosError('falhou', 'ERR_BAD_RESPONSE');
+    axiosError.response = {
+      data: {
+        code: 'scheduling.scope_denied',
+        detail: 'Você não tem acesso a este departamento.',
+      },
+      status: 403,
+      statusText: 'Forbidden',
+      headers: {},
+      config: {} as never,
+    };
+
+    expect(toSchedulingApiError(axiosError)).toEqual({
+      code: 'scheduling.scope_denied',
+      detail: 'Você não tem acesso a este departamento.',
+      status: 403,
+    });
+
+    expect(toSchedulingApiError(new Error('inesperado'))).toEqual({
+      code: 'scheduling.request_failed',
+      detail: 'Não foi possível concluir a operação.',
+      status: null,
+    });
+  });
+
+  it('normaliza listas paginadas e arrays', () => {
+    expect(schedulingListItems([1, 2])).toEqual([1, 2]);
+    expect(
+      schedulingListItems({
+        count: 1,
+        next: null,
+        previous: null,
+        results: [1],
+      }),
+    ).toEqual([1]);
+  });
+
+  it('busca a visão mensal com os parâmetros do contrato', async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: schedulingOverviewFixture,
+    });
+
+    const overview = await schedulingApi.overview({
+      month: '2026-12',
+      scope: 'church',
+    });
+
+    expect(apiClient.get).toHaveBeenCalledWith('/api/scheduling/overview/', {
+      params: { month: '2026-12', scope: 'church' },
+    });
+    expect(overview.activities).toHaveLength(1);
+  });
+
+  it('publica a escala no endpoint correto', async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({
+      data: { id: 9, status: 'PUBLISHED', version: 1 },
+    });
+
+    const scale = await schedulingApi.publishScale(101);
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      '/api/scheduling/activities/101/scale/publish/',
+      undefined,
+    );
+    expect(scale.version).toBe(1);
+  });
+
+  it('exercita todos os endpoints tipados do contrato', async () => {
+    const client = apiClient as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    Object.values(client).forEach((method) => {
+      method.mockResolvedValue({ data: {} });
+    });
+
+    const calls: Array<() => Promise<unknown>> = [
+      () => schedulingApi.health(),
+      () => schedulingApi.overview({ month: '2026-12' }),
+      () => schedulingApi.overview({ month: '2026-12', scope: 'church' }),
+      () => schedulingApi.getActivity(1),
+      () => schedulingApi.createActivity({ date: '2026-12-13', title: 'Culto' }),
+      () => schedulingApi.updateActivity(1, { title: 'Culto' }),
+      () => schedulingApi.cancelActivity(1),
+      () => schedulingApi.getScale(1),
+      () => schedulingApi.saveScale(1, { departments: [], service_roles: [] }),
+      () => schedulingApi.publishScale(1),
+      () => schedulingApi.copyScale(1, 2),
+      () => schedulingApi.listDepartments(),
+      () => schedulingApi.listDepartments({ scope: 'church' }),
+      () => schedulingApi.getDepartment(1),
+      () => schedulingApi.updateDepartment(1, { name: 'Mídia' }),
+      () => schedulingApi.listTeams(1),
+      () => schedulingApi.createTeam({ department: 1, name: 'Câmera' }),
+      () => schedulingApi.updateTeam(1, { name: 'Câmera' }),
+      () => schedulingApi.deleteTeam(1),
+      () => schedulingApi.listFunctions(1),
+      () => schedulingApi.createFunction({ department: 1, name: 'Fotografia' }),
+      () => schedulingApi.updateFunction(1, { name: 'Fotografia' }),
+      () => schedulingApi.deleteFunction(1),
+      () => schedulingApi.listCollaborators(1),
+      () => schedulingApi.createCollaborator(1, { member: 2 }),
+      () => schedulingApi.updateCollaborator(1, { is_active: false }),
+      () => schedulingApi.deleteCollaborator(1),
+      () => schedulingApi.previewImport(1, { ministry_areas: [2] }),
+      () => schedulingApi.commitImport(1, { member_ids: [2] }),
+      () => schedulingApi.mySchedule(),
+      () => schedulingApi.confirmParticipation(1),
+      () => schedulingApi.confirmParticipation(1, true),
+      () => schedulingApi.confirmOnBehalf(1),
+      () => schedulingApi.noticeAbsence(1, { reason_text: 'Compromisso' }),
+      () => schedulingApi.listAbsenceNotices(),
+      () => schedulingApi.listAbsenceNotices({ status: 'OPEN' }),
+      () => schedulingApi.acknowledgeAbsence(1),
+      () => schedulingApi.inviteCoverage(1, { collaborators: [2] }),
+      () => schedulingApi.remapCoverage(1),
+      () => schedulingApi.closeCoverage(1, { outcome: 'NO_REPLACEMENT' }),
+      () => schedulingApi.alerts(),
+      () => schedulingApi.exportPreview({ month: '2026-12' }),
+      () => schedulingApi.exportPdf({ month: '2026-12' }),
+      () => schedulingApi.exportText({ month: '2026-12' }),
+      () => schedulingApi.myScheduleExport(),
+      () => schedulingApi.listLegacy(),
+      () => schedulingApi.listLegacy({ month: '2026-12' }),
+      () => schedulingApi.getLegacy(1),
+      () => schedulingApi.getSettings(),
+      () => schedulingApi.updateSettings({ verse: 'Fictício' }),
+    ];
+
+    for (const call of calls) {
+      await expect(call()).resolves.toBeDefined();
+    }
+
+    expect(client.get).toHaveBeenCalled();
+    expect(client.post).toHaveBeenCalled();
+    expect(client.put).toHaveBeenCalled();
+    expect(client.patch).toHaveBeenCalled();
+    expect(client.delete).toHaveBeenCalled();
+  });
+});
