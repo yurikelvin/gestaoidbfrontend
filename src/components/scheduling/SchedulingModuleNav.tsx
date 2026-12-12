@@ -13,6 +13,7 @@ import { useLanguage } from '../../i18n';
 
 interface SchedulingModuleNavProps {
   departmentId?: number | string | null;
+  showChurchTab?: boolean;
 }
 
 /**
@@ -21,16 +22,21 @@ interface SchedulingModuleNavProps {
  */
 export default function SchedulingModuleNav({
   departmentId,
+  showChurchTab = true,
 }: SchedulingModuleNavProps) {
   const { t } = useLanguage();
   const router = useRouter();
 
   const items = [
-    {
-      href: '/escalas',
-      label: t.scheduling.churchTab,
-      icon: IconBuildingChurch,
-    },
+    ...(showChurchTab
+      ? [
+          {
+            href: '/escalas',
+            label: t.scheduling.churchTab,
+            icon: IconBuildingChurch,
+          },
+        ]
+      : []),
     ...(departmentId
       ? [
           {
@@ -103,6 +109,16 @@ export default function SchedulingModuleNav({
 
   return (
     <>
+      {/* Reserva o espaço da barra fixa no fim do documento. O padding fica
+          no body porque a barra é renderizada no topo da página, junto ao
+          cabeçalho, e um espaçador em fluxo aqui abriria um vão no topo. */}
+      <style>{`
+        @media (max-width: 47.99em) {
+          body {
+            padding-bottom: calc(72px + env(safe-area-inset-bottom));
+          }
+        }
+      `}</style>
       <Box component="nav" aria-label={t.scheduling.moduleNav} visibleFrom="sm">
         <Group gap="xs" wrap="wrap">
           {items.map((item) => renderItem(item, false))}
@@ -112,12 +128,17 @@ export default function SchedulingModuleNav({
         component="nav"
         aria-label={t.scheduling.moduleNav}
         hiddenFrom="sm"
+        data-testid="scheduling-module-nav-mobile"
         style={{
-          position: 'sticky',
+          position: 'fixed',
+          left: 0,
+          right: 0,
           bottom: 0,
-          zIndex: 10,
+          zIndex: 100,
+          paddingBottom: 'env(safe-area-inset-bottom)',
           backgroundColor: 'var(--mantine-color-body)',
           borderTop: '1px solid var(--mantine-color-default-border)',
+          boxShadow: '0 -2px 8px rgba(0, 0, 0, 0.06)',
         }}
       >
         <Group gap={0} justify="space-around" wrap="nowrap">

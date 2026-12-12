@@ -6,18 +6,21 @@ import apiClient from './client';
 import type {
   SchedulingAbsenceNotice,
   SchedulingAbsencePayload,
-  SchedulingActivity,
+  SchedulingActivityDetail,
   SchedulingActivityPayload,
   SchedulingAlertsResponse,
   SchedulingCollaborator,
   SchedulingCollaboratorPayload,
   SchedulingCoverage,
   SchedulingCoverageClosePayload,
+  SchedulingCreatedActivity,
   SchedulingDepartment,
   SchedulingDepartmentFunction,
   SchedulingDepartmentPayload,
   SchedulingErrorPayload,
+  SchedulingExportFormat,
   SchedulingExportPreview,
+  SchedulingExportText,
   SchedulingHealth,
   SchedulingImportCommitPayload,
   SchedulingImportPreview,
@@ -99,13 +102,13 @@ export const schedulingApi = {
   }) => get<SchedulingOverview>(`${BASE}/overview/`, params),
 
   getActivity: (id: number) =>
-    get<SchedulingActivity>(`${BASE}/activities/${id}/`),
+    get<SchedulingActivityDetail>(`${BASE}/activities/${id}/`),
   createActivity: (payload: SchedulingActivityPayload) =>
-    post<SchedulingActivity>(`${BASE}/activities/`, payload),
+    post<SchedulingCreatedActivity>(`${BASE}/activities/`, payload),
   updateActivity: (id: number, payload: Partial<SchedulingActivityPayload>) =>
-    patch<SchedulingActivity>(`${BASE}/activities/${id}/`, payload),
+    patch<SchedulingActivityDetail>(`${BASE}/activities/${id}/`, payload),
   cancelActivity: (id: number) =>
-    post<SchedulingActivity>(`${BASE}/activities/${id}/cancel/`),
+    post<SchedulingActivityDetail>(`${BASE}/activities/${id}/cancel/`),
 
   getScale: (activityId: number) =>
     get<SchedulingScale>(`${BASE}/activities/${activityId}/scale/`),
@@ -260,10 +263,16 @@ export const schedulingApi = {
     month: string;
     scope?: SchedulingScopeParam;
     department?: number;
+    format?: SchedulingExportFormat;
   }) =>
     apiClient
       .get<Blob>(`${BASE}/exports/monthly/pdf/`, {
-        params,
+        params: {
+          month: params.month,
+          scope: params.scope,
+          department: params.department,
+          pdf_format: params.format ?? 'cards',
+        },
         responseType: 'blob',
       })
       .then((response) => response.data),
@@ -272,7 +281,7 @@ export const schedulingApi = {
     scope?: SchedulingScopeParam;
     department?: number;
   }) =>
-    get<{ text: string; version: number; updated_at: string }>(
+    get<SchedulingExportText>(
       `${BASE}/exports/monthly/text/`,
       params,
     ),

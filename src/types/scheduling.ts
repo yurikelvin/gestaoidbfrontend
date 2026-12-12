@@ -4,6 +4,7 @@
 
 export type SchedulingScopeType = 'church' | 'department';
 export type SchedulingScopeParam = 'church' | `department:${number}`;
+export type SchedulingExportFormat = 'cards' | 'matrix';
 
 export type SchedulingActivityStatus =
   | 'READY'
@@ -40,10 +41,30 @@ export type SchedulingInviteStatus =
   | 'DECLINED'
   | 'EXPIRED';
 export type SchedulingExportScope = 'CHURCH' | 'DEPARTMENT';
+export type SchedulingPositionDisplayState =
+  | 'OPEN'
+  | 'ASSIGNED'
+  | 'PENDING'
+  | 'CONFIRMED';
+export type SchedulingServiceRoleTargetType =
+  | 'MEMBER'
+  | 'TEAM'
+  | 'DEPARTMENT'
+  | 'MANUAL';
+
+export interface SchedulingServiceRoleView {
+  id: number;
+  name: string;
+  person: string;
+  target_type?: SchedulingServiceRoleTargetType;
+  department_name?: string;
+  assigned_member_name?: string;
+}
 
 export interface SchedulingScope {
   type: SchedulingScopeType;
   department: number | null;
+  department_name?: string | null;
 }
 
 export interface SchedulingCoverageSummary {
@@ -53,13 +74,35 @@ export interface SchedulingCoverageSummary {
   pending_confirmation: number;
 }
 
+export interface SchedulingPositionPerson {
+  name: string;
+  status: SchedulingParticipationStatus;
+  status_label: string;
+  display_state: SchedulingPositionDisplayState | '';
+  display_state_label: string;
+}
+
+export interface SchedulingDepartmentPosition {
+  id: number;
+  function: string;
+  team: string;
+  required: number;
+  filled: number;
+  state: SchedulingPositionDisplayState;
+  state_label: string;
+  people: SchedulingPositionPerson[];
+}
+
 export interface SchedulingDepartmentCoverage {
   id: number;
   name: string;
   required: number;
   filled: number;
   confirmed: number;
+  pending_confirmation: number;
   status: SchedulingActivityStatus;
+  attention_details: string[];
+  positions: SchedulingDepartmentPosition[];
 }
 
 export interface SchedulingActivity {
@@ -74,19 +117,27 @@ export interface SchedulingActivity {
   status_label: string;
   coverage: SchedulingCoverageSummary;
   departments: SchedulingDepartmentCoverage[];
+  service_roles?: SchedulingServiceRoleView[];
   attention: string[];
   updated_at: string;
   location?: string;
   description?: string;
   source?: SchedulingActivitySource;
   lifecycle?: SchedulingActivityLifecycle;
+  duplicate_warning?: SchedulingDuplicateWarning | null;
+}
+
+export interface SchedulingDuplicateWarning {
+  code: string;
+  detail: string;
+  activity_id?: number;
 }
 
 export interface SchedulingOverview {
   month: string;
   scope: SchedulingScope;
   version: number;
-  updated_at: string;
+  updated_at: string | null;
   summary: {
     activities: number;
     attention: number;
@@ -286,20 +337,130 @@ export interface SchedulingPdfColumn {
   order: number;
 }
 
+export interface SchedulingExportPosition {
+  function: string;
+  team: string;
+  state: SchedulingPositionDisplayState;
+  state_label: string;
+  line: string;
+  people: SchedulingPositionPerson[];
+}
+
+export interface SchedulingExportDepartment {
+  id: number;
+  name: string;
+  positions: SchedulingExportPosition[];
+}
+
+export type SchedulingExportServiceRole = SchedulingServiceRoleView;
+
+export interface SchedulingExportActivity {
+  id: number;
+  date: string;
+  date_label: string;
+  time_label: string;
+  title: string;
+  category: string;
+  requires_scale: boolean;
+  status: SchedulingActivityStatus;
+  status_label: string;
+  departments: SchedulingExportDepartment[];
+  service_roles: SchedulingExportServiceRole[];
+}
+
 export interface SchedulingExportPreview {
   month: string;
   scope: SchedulingScope;
   version: number;
-  updated_at: string;
+  updated_at: string | null;
   columns: SchedulingPdfColumn[];
   logo_url: string | null;
+  church_name: string;
   verse: string;
   verse_reference: string;
   verse_translation: string;
+  footer_message: string;
   contact_text: string;
   official_url: string;
   qr_url: string;
-  activities: SchedulingActivity[];
+  activities: SchedulingExportActivity[];
+}
+
+export interface SchedulingExportText {
+  text: string;
+  version: number;
+  updated_at: string | null;
+  official_url: string;
+}
+
+export interface SchedulingParticipationPerson {
+  participation: number;
+  name: string;
+  photo_url: string | null;
+  status: SchedulingParticipationStatus;
+  status_label: string;
+  source: SchedulingParticipationSource;
+}
+
+export interface SchedulingActivityPositionDetail {
+  id: number;
+  function: string;
+  team: string;
+  required: number;
+  filled: number;
+  confirmed: number;
+  state: SchedulingPositionDisplayState;
+  state_label: string;
+  people: SchedulingParticipationPerson[];
+}
+
+export interface SchedulingActivityDepartmentDetail {
+  id: number;
+  name: string;
+  required: number;
+  filled: number;
+  confirmed: number;
+  pending_confirmation: number;
+  status: SchedulingActivityStatus;
+  status_label: string;
+  attention: string[];
+  attention_details: string[];
+  positions: SchedulingActivityPositionDetail[];
+}
+
+export interface SchedulingActivityScaleInfo {
+  id: number;
+  status: SchedulingScaleStatus;
+  status_label: string;
+  version: number;
+  published_at: string | null;
+  updated_at: string | null;
+}
+
+export interface SchedulingActivityDetail {
+  id: number;
+  date: string;
+  start_time: string | null;
+  end_time: string | null;
+  title: string;
+  category: string;
+  location: string;
+  description: string;
+  requires_scale: boolean;
+  source: SchedulingActivitySource;
+  lifecycle: SchedulingActivityLifecycle;
+  status: SchedulingActivityStatus;
+  status_label: string;
+  coverage: SchedulingCoverageSummary;
+  departments: SchedulingActivityDepartmentDetail[];
+  service_roles: SchedulingServiceRoleView[];
+  scale: SchedulingActivityScaleInfo | null;
+  attention: string[];
+  updated_at: string | null;
+}
+
+export interface SchedulingCreatedActivity extends SchedulingActivityDetail {
+  duplicate_warning: SchedulingDuplicateWarning | null;
 }
 
 export interface SchedulingLegacyAssignment {

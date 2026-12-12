@@ -40,6 +40,9 @@ describe('página Minhas escalas', () => {
     expect(
       screen.getByRole('heading', { name: /Minhas escalas/i }),
     ).toBeTruthy();
-    expect(screen.getByText('Nada por aqui ainda')).toBeTruthy();
+    expect(screen.getByText('Você ainda não tem escalas')).toBeTruthy();
+    expect(
+      screen.getByText(/Quando a liderança publicar uma escala com você/),
+    ).toBeTruthy();
   });
 });

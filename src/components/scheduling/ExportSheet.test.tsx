@@ -1,0 +1,365 @@
+import React from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { renderWithProviders } from '../../test/renderWithProviders';
+import { schedulingExportPreviewFixture } from '../../test/schedulingFixtures';
+
+const mocks = vi.hoisted(() => ({
+  exportPreview: vi.fn(),
+  exportPdf: vi.fn(),
+  exportText: vi.fn(),
+}));
+
+vi.mock('../../api/scheduling', () => ({
+  schedulingApi: {
+    exportPreview: mocks.exportPreview,
+    exportPdf: mocks.exportPdf,
+    exportText: mocks.exportText,
+  },
+  toSchedulingApiError: () => ({
+    code: 'scheduling.request_failed',
+    detail: 'Não foi possível concluir a operação.',
+    status: null,
+  }),
+}));
+
+vi.mock('html-to-image', () => ({
+  toPng: vi.fn().mockResolvedValue('data:image/png;base64,imagem'),
+}));
+
+import ExportSheet from './ExportSheet';
+
+describe('ExportSheet', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.exportPreview.mockResolvedValue(schedulingExportPreviewFixture);
+    mocks.exportPdf.mockResolvedValue(
+      new Blob(['pdf'], { type: 'application/pdf' }),
+    );
+    mocks.exportText.mockResolvedValue({
+      text: 'ESCALA DE SERVIÇOS',
+      version: 2,
+      updated_at: '2026-12-10T21:00:00Z',
+      official_url: 'http://localhost:3000/escalas',
+    });
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn().mockResolvedValue(undefined) },
+    });
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn().mockReturnValue('blob:ficticio'),
+    });
+    Object.defineProperty(URL, 'revokeObjectURL', {
+      configurable: true,
+      value: vi.fn(),
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(
+      () => undefined,
+    );
+  });
+
+  it('carrega a prévia com versão, atualização, QR e link oficial', async () => {
+    renderWithProviders(
+      <ExportSheet
+        opened
+        onClose={vi.fn()}
+        month="2026-12"
+        currentVersion={2}
+      />,
+    );
+
+    expect(await screen.findByText('Exportar escala')).toBeTruthy();
+    expect(await screen.findByText('Versão 2')).toBeTruthy();
+    expect(screen.getAllByText(/Atualizado em/).length)
+      .toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getAllByText('Igreja inteira').length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('IF')).toBeTruthy();
+    expect(
+      screen.getAllByText('Culto da Noite Fictício').length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Fotografia · Câmera')).toBeTruthy();
+    expect(
+      screen.getAllByText('Pessoa Fictícia Confirmada').length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Apoio')).toBeTruthy();
+    expect(
+      screen.getAllByText('Pessoa Fictícia Pendente').length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Portaria')).toBeTruthy();
+    expect(
+      screen.getAllByText('Pessoa Fictícia Parcial').length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('Vaga em aberto')).toBeTruthy();
+    expect(screen.queryByText('1/1')).toBeNull();
+    expect(screen.queryByText(/confirmadas/)).toBeNull();
+    expect(screen.queryByText(/ vagas/)).toBeNull();
+    expect(
+      screen.getByAltText('QR da escala oficial'),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: /abrir link oficial/i })
+        .getAttribute('href'),
+    ).toBe('http://localhost:3000/escalas');
+  });
+
+  it('avisa quando a prévia está desatualizada', async () => {
+    renderWithProviders(
+      <ExportSheet
+        opened
+        onClose={vi.fn()}
+        month="2026-12"
+        currentVersion={3}
+      />,
+    );
+
+    expect(
+      await screen.findByText(
+        'Esta prévia está desatualizada. Gere novamente.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('também avisa quando só a data de atualização ficou mais nova', async () => {
+    renderWithProviders(
+      <ExportSheet
+        opened
+        onClose={vi.fn()}
+        month="2026-12"
+        currentVersion={2}
+        currentUpdatedAt="2026-12-11T00:00:00Z"
+      />,
+    );
+
+    expect(
+      await screen.findByText(
+        'Esta prévia está desatualizada. Gere novamente.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it('mostra o rótulo de departamento quando o escopo é departamental', async () => {
+    mocks.exportPreview.mockResolvedValue({
+      ...schedulingExportPreviewFixture,
+      scope: {
+        type: 'department',
+        department: 1,
+        department_name: 'Mídia Fictícia',
+      },
+    });
+
+    renderWithProviders(
+      <ExportSheet
+        opened
+        onClose={vi.fn()}
+        month="2026-12"
+        scope="department:1"
+      />,
+    );
+
+    expect(
+      (await screen.findAllByText('Departamento · Mídia Fictícia')).length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(mocks.exportPreview).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: 'department:1' }),
+    );
+  });
+
+  it('baixa o PDF e copia o texto para o WhatsApp', async () => {
+    renderWithProviders(
+      <ExportSheet
+        opened
+        onClose={vi.fn()}
+        month="2026-12"
+        currentVersion={2}
+      />,
+    );
+
+    await screen.findByText('Versão 2');
+    fireEvent.click(screen.getByRole('button', { name: /baixar pdf/i }));
+    await waitFor(() => {
+      expect(mocks.exportPdf).toHaveBeenCalledWith(
+        expect.objectContaining({ month: '2026-12' }),
+      );
+    });
+    expect(URL.createObjectURL).toHaveBeenCalled();
+    expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /copiar texto/i }));
+    await waitFor(() => {
+      expect(mocks.exportText).toHaveBeenCalledWith(
+        expect.objectContaining({ month: '2026-12' }),
+      );
+    });
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+      'ESCALA DE SERVIÇOS',
+    );
+    expect(await screen.findByText('Texto copiado.')).toBeTruthy();
+  });
+
+  it('permite escolher a matriz de coordenação antes de baixar o PDF', async () => {
+    renderWithProviders(
+      <ExportSheet
+        opened
+        onClose={vi.fn()}
+        month="2026-12"
+        currentVersion={2}
+      />,
+    );
+
+    await screen.findByText('Versão 2');
+    expect(screen.getByText('Cartões para a igreja')).toBeTruthy();
+    fireEvent.click(screen.getByText('Matriz de coordenação'));
+    expect(
+      screen.getByText(/visão por departamento para conferir o mês/i),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/a prévia acima é dos cartões/i),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /baixar pdf/i }));
+    await waitFor(() => {
+      expect(mocks.exportPdf).toHaveBeenCalledWith(
+        expect.objectContaining({ month: '2026-12', format: 'matrix' }),
+      );
+    });
+  });
+
+  it('mostra erro calmo quando o PDF falha', async () => {
+    mocks.exportPdf.mockRejectedValueOnce(new Error('falhou'));
+    renderWithProviders(
+      <ExportSheet
+        opened
+        onClose={vi.fn()}
+        month="2026-12"
+        currentVersion={2}
+      />,
+    );
+
+    await screen.findByText('Versão 2');
+    fireEvent.click(screen.getByRole('button', { name: /baixar pdf/i }));
+
+    expect(
+      await screen.findByText('Não foi possível baixar o PDF.'),
+    ).toBeTruthy();
+  });
+
+  it('mostra erro calmo quando a cópia falha', async () => {
+    mocks.exportText.mockRejectedValueOnce(new Error('falhou'));
+    renderWithProviders(
+      <ExportSheet
+        opened
+        onClose={vi.fn()}
+        month="2026-12"
+        currentVersion={2}
+      />,
+    );
+
+    await screen.findByText('Versão 2');
+    fireEvent.click(screen.getByRole('button', { name: /copiar texto/i }));
+
+    expect(
+      await screen.findByText('Não foi possível copiar o texto.'),
+    ).toBeTruthy();
+    expect(navigator.clipboard.writeText).not.toHaveBeenCalled();
+  });
+
+  it('mostra erro calmo e permite tentar novamente', async () => {
+    mocks.exportPreview
+      .mockRejectedValueOnce(new Error('falhou'))
+      .mockResolvedValueOnce(schedulingExportPreviewFixture);
+
+    renderWithProviders(
+      <ExportSheet opened onClose={vi.fn()} month="2026-12" />,
+    );
+
+    expect(
+      await screen.findByText('Não foi possível preparar a exportação.'),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: /tentar novamente/i }),
+    );
+
+    expect(await screen.findByText('Versão 2')).toBeTruthy();
+  });
+
+  it('oferece a imagem vertical para WhatsApp', async () => {
+    renderWithProviders(
+      <ExportSheet opened onClose={vi.fn()} month="2026-12" />,
+    );
+
+    await screen.findByText('Versão 2');
+    fireEvent.click(
+      screen.getByRole('tab', { name: /imagem para whatsapp/i }),
+    );
+
+    expect(
+      await screen.findByRole('button', { name: /baixar imagem/i }),
+    ).toBeTruthy();
+  });
+
+  it('oferece a prévia do texto para WhatsApp com as ações visíveis', async () => {
+    renderWithProviders(
+      <ExportSheet opened onClose={vi.fn()} month="2026-12" />,
+    );
+
+    await screen.findByText('Versão 2');
+    fireEvent.click(
+      screen.getByRole('tab', { name: /texto para whatsapp/i }),
+    );
+
+    const textPreview = await screen.findByTestId('whatsapp-text-preview');
+    expect(textPreview.textContent).toContain('ESCALA DE SERVIÇOS');
+    expect(mocks.exportText).toHaveBeenCalledWith(
+      expect.objectContaining({ month: '2026-12' }),
+    );
+    expect(
+      screen.getByTestId('export-actions').style.position,
+    ).toBe('sticky');
+    expect(
+      screen.getByRole('button', { name: /baixar pdf/i }),
+    ).toBeTruthy();
+  });
+
+  it('renderiza a prévia mínima sem versículo e com vaga aberta', async () => {
+    mocks.exportPreview.mockResolvedValue({
+      ...schedulingExportPreviewFixture,
+      logo_url: 'https://exemplo.invalid/logo-ficticia.png',
+      verse: '',
+      verse_reference: '',
+      verse_translation: '',
+      activities: [
+        {
+          ...schedulingExportPreviewFixture.activities[0],
+          requires_scale: true,
+          departments: [
+            {
+              ...schedulingExportPreviewFixture.activities[0].departments[0],
+              positions: [
+                {
+                  ...schedulingExportPreviewFixture.activities[0]
+                    .departments[0].positions[0],
+                  state: 'OPEN',
+                  state_label: 'vaga aberta',
+                  line: 'Fotografia (Câmera) — vaga aberta',
+                  people: [],
+                },
+              ],
+            },
+          ],
+          service_roles: [],
+        },
+      ],
+    });
+
+    renderWithProviders(
+      <ExportSheet opened onClose={vi.fn()} month="2026-12" />,
+    );
+
+    expect(await screen.findByText('Vaga aberta')).toBeTruthy();
+    expect(screen.getByAltText('Logo da igreja')).toBeTruthy();
+    expect(screen.queryByText(/O Senhor é meu pastor/)).toBeNull();
+  });
+});

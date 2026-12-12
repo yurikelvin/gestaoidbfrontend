@@ -55,6 +55,21 @@ describe('SchedulingModuleNav', () => {
     );
   });
 
+  it('omite a aba da igreja para quem entra pelas próprias escalas', () => {
+    renderWithProviders(
+      <SchedulingModuleNav showChurchTab={false} />,
+    );
+
+    const navigation = screen.getAllByRole('navigation', {
+      name: /Navegação de escalas/i,
+    })[0];
+    const labels = within(navigation)
+      .getAllByRole('link')
+      .map((link) => link.textContent);
+    expect(labels).not.toContain('Igreja');
+    expect(labels).toContain('Minhas escalas');
+  });
+
   it('marca a página atual e mantém alvos de 48 px', () => {
     renderWithProviders(<SchedulingModuleNav />);
 
@@ -72,5 +87,15 @@ describe('SchedulingModuleNav', () => {
         expect(hasAccessibleName(link)).toBe(true);
         expect(hasMinimumTouchTarget(link)).toBe(true);
       });
+  });
+
+  it('fixa a barra inferior no mobile para ela não sumir ao rolar', () => {
+    renderWithProviders(<SchedulingModuleNav />);
+
+    const mobileNav = screen.getByTestId('scheduling-module-nav-mobile');
+    expect(mobileNav.style.position).toBe('fixed');
+    expect(mobileNav.style.bottom).toBe('0px');
+    expect(mobileNav.style.left).toBe('0px');
+    expect(mobileNav.style.right).toBe('0px');
   });
 });
